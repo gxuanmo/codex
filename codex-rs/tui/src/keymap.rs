@@ -1441,6 +1441,7 @@ const MAIN_RESERVED_BINDINGS: &[(&str, KeyBinding)] = &[
     ("fixed.quit", key_hint::ctrl(KeyCode::Char('d'))),
     ("fixed.paste_image", key_hint::ctrl(KeyCode::Char('v'))),
     ("fixed.paste_image", key_hint::ctrl_alt(KeyCode::Char('v'))),
+    ("fixed.paste_image", key_hint::alt(KeyCode::Char('v'))),
     (
         "fixed.cycle_collaboration_mode",
         key_hint::shift(KeyCode::Tab),

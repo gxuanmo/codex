@@ -141,12 +141,51 @@ pub fn paste_image_to_temp_png() -> Result<(PathBuf, PastedImageInfo), PasteImag
             {
                 try_wsl_clipboard_fallback(&e).or(Err(e))
             }
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "windows")]
+            {
+                try_windows_clipboard_fallback(&e).or(Err(e))
+            }
+            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
             {
                 Err(e)
             }
         }
     }
+}
+
+/// Attempt native Windows fallback for clipboard image paste.
+///
+/// Some Windows clipboard producers expose formats that `arboard` cannot
+/// convert, while PowerShell can still read them through `Get-Clipboard`.
+#[cfg(target_os = "windows")]
+fn try_windows_clipboard_fallback(
+    error: &PasteImageError,
+) -> Result<(PathBuf, PastedImageInfo), PasteImageError> {
+    use PasteImageError::ClipboardUnavailable;
+    use PasteImageError::NoImage;
+
+    if !matches!(error, ClipboardUnavailable(_) | NoImage(_)) {
+        return Err(error.clone());
+    }
+
+    tracing::debug!("attempting Windows PowerShell clipboard fallback");
+    let Some(win_path) = try_dump_windows_clipboard_image() else {
+        return Err(error.clone());
+    };
+
+    let path = PathBuf::from(win_path);
+    let Ok((w, h)) = image::image_dimensions(&path) else {
+        return Err(error.clone());
+    };
+
+    Ok((
+        path,
+        PastedImageInfo {
+            width: w,
+            height: h,
+            encoded_format: EncodedImageFormat::Png,
+        },
+    ))
 }
 
 /// Attempt WSL fallback for clipboard image paste.
@@ -195,7 +234,7 @@ fn try_wsl_clipboard_fallback(
 /// Try to call a Windows PowerShell command (several common names) to save the
 /// clipboard image to a temporary PNG and return the Windows path to that file.
 /// Returns None if no command succeeded or no image was present.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn try_dump_windows_clipboard_image() -> Option<String> {
     // Powershell script: save image from clipboard to a temp png and print the path.
     // Force UTF-8 output to avoid encoding issues between powershell.exe (UTF-16LE default)
